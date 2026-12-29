@@ -4,7 +4,7 @@ import express from "express";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
 import morgan from "morgan";
-import { getEnv } from "./config/env.js";
+import { getEnv, validateEnv } from "./config/env.js";
 import { createCorsMiddleware } from "./config/cors.js";
 import { connectDB, getDbHealth } from "./config/db.js";
 import { csrfProtection } from "./middleware/csrf.middleware.js";
@@ -94,12 +94,13 @@ export function createApp() {
     );
   }
 
-  /* Ensure MongoDB Atlas connection on serverless cold starts before DB routes */
+  /* Ensure env & MongoDB Atlas connection on serverless cold starts before DB routes */
   app.use("/api/v1", async (req, _res, next) => {
     if (req.path === "/health") {
       return next();
     }
     try {
+      validateEnv({ requireDatabase: true, requireSecrets: true });
       await connectDB();
       return next();
     } catch (err) {
@@ -107,7 +108,7 @@ export function createApp() {
     }
   });
 
-  /* Health checks */
+  /* Health checks & root status */
   const serverHealthHandler = (_req, res) => {
     return sendSuccess(res, {
       message: "LS Solutions CMS backend is healthy",
@@ -137,6 +138,9 @@ export function createApp() {
     });
   };
 
+  app.get("/", serverHealthHandler);
+  app.get("/favicon.ico", (_req, res) => res.status(204).end());
+  app.get("/favicon.png", (_req, res) => res.status(204).end());
   app.get("/health", serverHealthHandler);
   app.get("/api/v1/health", serverHealthHandler);
   app.get("/api/v1/health/database", databaseHealthHandler);
@@ -174,3 +178,6 @@ export function createApp() {
 
   return app;
 }
+
+const app = createApp();
+export default app;

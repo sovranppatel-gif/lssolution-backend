@@ -735,19 +735,28 @@ describe("LS Solutions CMS Backend Integration & Security Suite", () => {
     assert.equal(lockedRes.status, 429);
   });
 
-  it("12. executes Vercel serverless entry handler cleanly without app.listen()", async () => {
-    const { default: serverlessHandler } = await import("../api/index.js");
+  it("12. exports Express default handler cleanly for Vercel serverless without app.listen()", async () => {
     const http = await import("node:http");
 
     const prevVercel = process.env.VERCEL;
     process.env.VERCEL = "1";
 
-    const serverlessServer = http.createServer(serverlessHandler);
+    const { default: serverlessApp } = await import(`../src/app.js?vercel=${Date.now()}`);
+    assert.equal(typeof serverlessApp, "function");
+
+    const serverlessServer = http.createServer(serverlessApp);
     await new Promise((resolve) => serverlessServer.listen(0, "127.0.0.1", resolve));
     const addr = serverlessServer.address();
     const sBase = `http://127.0.0.1:${addr.port}`;
 
     try {
+      const rootRes = await apiRequest(sBase, null, "/");
+      assert.equal(rootRes.status, 200);
+      assert.equal(rootRes.json.data.runtime, "vercel-serverless");
+
+      const favRes = await fetch(`${sBase}/favicon.ico`);
+      assert.equal(favRes.status, 204);
+
       const health = await apiRequest(sBase, null, "/health");
       assert.equal(health.status, 200);
       assert.equal(health.json.data.runtime, "vercel-serverless");
