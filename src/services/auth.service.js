@@ -83,22 +83,107 @@ export function verifyRefreshToken(token) {
   return payload;
 }
 
-export function setAuthCookies(res, { accessToken, refreshToken, csrfToken, accessMaxAgeMs, refreshMaxAgeMs }) {
+function sanitizeCookieDomain(rawDomain) {
+  if (!rawDomain) return undefined;
+  let cleaned = String(rawDomain)
+    .trim()
+    .replace(/^https?:\/\//i, "")
+    .split("/")[0]
+    .split(":")[0]
+    .toLowerCase();
+  if (!cleaned || cleaned === ".vercel.app" || cleaned === "vercel.app") {
+    return undefined;
+  }
+  return cleaned;
+}
+
+function resolveAuthCookiePolicy(req = null) {
   const {
-    COOKIE_NAME,
-    REFRESH_COOKIE_NAME,
-    CSRF_COOKIE_NAME,
     COOKIE_DOMAIN,
     COOKIE_SAMESITE,
     IS_PRODUCTION,
   } = getEnv();
 
+  const forwardedProto = String(req?.get?.("x-forwarded-proto") || "")
+    .split(",")[0]
+    .trim()
+    .toLowerCase();
+  const isHttps = Boolean(IS_PRODUCTION || req?.secure || forwardedProto === "https");
+
+  const domain = sanitizeCookieDomain(COOKIE_DOMAIN);
+  let sameSite = String(COOKIE_SAMESITE || (isHttps ? "none" : "lax"))
+    .trim()
+    .toLowerCase();
+
+  if (!["lax", "strict", "none"].includes(sameSite)) {
+    sameSite = isHttps ? "none" : "lax";
+  }
+
+  // Detect cross-site HTTPS requests (e.g. lssolutions-frontend-*.vercel.app -> lssolution-backend.vercel.app)
+  const originHeader = req?.get?.("origin") || "";
+  const reqHost = String(req?.get?.("x-forwarded-host") || req?.get?.("host") || "")
+    .split(",")[0]
+    .trim()
+    .split(":")[0]
+    .toLowerCase();
+
+  let originHost = "";
+  if (originHeader) {
+    try {
+      originHost = new URL(originHeader).hostname.toLowerCase();
+    } catch {
+      originHost = "";
+    }
+  }
+
+  const sharesCustomDomain = Boolean(
+    domain &&
+      originHost &&
+      reqHost &&
+      (originHost === domain.replace(/^\./, "") || originHost.endsWith(domain.startsWith(".") ? domain : `.${domain}`)) &&
+      (reqHost === domain.replace(/^\./, "") || reqHost.endsWith(domain.startsWith(".") ? domain : `.${domain}`))
+  );
+
+  const isCrossSiteRequest = Boolean(
+    originHost && reqHost && originHost !== reqHost && !sharesCustomDomain
+  );
+
+  if (isHttps && (isCrossSiteRequest || (!domain && IS_PRODUCTION))) {
+    // Browsers drop or withhold SameSite=Lax cookies on cross-site fetch() requests
+    if (sameSite !== "none") {
+      sameSite = "none";
+    }
+  }
+
+  // Browser spec requires Secure=true whenever SameSite=None
+  const secure = sameSite === "none" ? true : isHttps;
+
+  return {
+    domain,
+    sameSite,
+    secure,
+  };
+}
+
+export function setAuthCookies(
+  res,
+  { accessToken, refreshToken, csrfToken, accessMaxAgeMs, refreshMaxAgeMs },
+  req = res?.req || null
+) {
+  const {
+    COOKIE_NAME,
+    REFRESH_COOKIE_NAME,
+    CSRF_COOKIE_NAME,
+  } = getEnv();
+
+  const { domain, sameSite, secure } = resolveAuthCookiePolicy(req);
+
   const baseCookie = {
     httpOnly: true,
-    secure: IS_PRODUCTION,
-    sameSite: COOKIE_SAMESITE,
+    secure,
+    sameSite,
     path: "/",
-    ...(COOKIE_DOMAIN ? { domain: COOKIE_DOMAIN } : {}),
+    ...(domain ? { domain } : {}),
   };
 
   res.cookie(COOKIE_NAME, accessToken, {
@@ -113,29 +198,28 @@ export function setAuthCookies(res, { accessToken, refreshToken, csrfToken, acce
 
   res.cookie(CSRF_COOKIE_NAME, csrfToken, {
     httpOnly: false,
-    secure: IS_PRODUCTION,
-    sameSite: COOKIE_SAMESITE,
+    secure,
+    sameSite,
     path: "/",
-    ...(COOKIE_DOMAIN ? { domain: COOKIE_DOMAIN } : {}),
+    ...(domain ? { domain } : {}),
     maxAge: refreshMaxAgeMs,
   });
 }
 
-export function clearAuthCookies(res) {
+export function clearAuthCookies(res, req = res?.req || null) {
   const {
     COOKIE_NAME,
     REFRESH_COOKIE_NAME,
     CSRF_COOKIE_NAME,
-    COOKIE_DOMAIN,
-    COOKIE_SAMESITE,
-    IS_PRODUCTION,
   } = getEnv();
+
+  const { domain, sameSite, secure } = resolveAuthCookiePolicy(req);
 
   const opts = {
     path: "/",
-    secure: IS_PRODUCTION,
-    sameSite: COOKIE_SAMESITE,
-    ...(COOKIE_DOMAIN ? { domain: COOKIE_DOMAIN } : {}),
+    secure,
+    sameSite,
+    ...(domain ? { domain } : {}),
   };
 
   res.clearCookie(COOKIE_NAME, { ...opts, httpOnly: true });

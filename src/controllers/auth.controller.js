@@ -26,7 +26,7 @@ export const login = asyncHandler(async (req, res) => {
     ipAddress: req.ip || "",
   });
 
-  setAuthCookies(res, result);
+  setAuthCookies(res, result, req);
 
   await recordActivity({
     actor: result.admin,
@@ -61,7 +61,7 @@ export const refreshSession = asyncHandler(async (req, res) => {
     ipAddress: req.ip || "",
   });
 
-  setAuthCookies(res, rotated);
+  setAuthCookies(res, rotated, req);
 
   return sendSuccess(res, {
     message: "Session refreshed successfully",
@@ -85,7 +85,7 @@ export const logout = asyncHandler(async (req, res) => {
     });
   }
 
-  clearAuthCookies(res);
+  clearAuthCookies(res, req);
 
   return sendSuccess(res, {
     message: "Logged out successfully",
@@ -113,7 +113,7 @@ export const changePassword = asyncHandler(async (req, res) => {
     newPassword,
   });
 
-  clearAuthCookies(res);
+  clearAuthCookies(res, req);
 
   await recordActivity({
     actor: req.admin,
@@ -156,7 +156,7 @@ export const resetPassword = asyncHandler(async (req, res) => {
   const { token, newPassword } = req.validated.body;
   const result = await resetAdminPassword({ token, newPassword });
 
-  clearAuthCookies(res);
+  clearAuthCookies(res, req);
 
   await recordActivity({
     actor: { _id: result.adminId, email: result.email, role: "admin" },

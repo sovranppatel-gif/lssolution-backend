@@ -97,8 +97,11 @@ export function getEnv() {
     REFRESH_COOKIE_NAME: process.env.REFRESH_COOKIE_NAME || "ls_admin_refresh",
     CSRF_COOKIE_NAME: process.env.CSRF_COOKIE_NAME || "ls_csrf_token",
     COOKIE_DOMAIN: (process.env.COOKIE_DOMAIN || "").trim() || undefined,
-    COOKIE_SAMESITE:
-      process.env.COOKIE_SAMESITE || (isProduction ? "none" : "lax"),
+    COOKIE_SAMESITE: (
+      process.env.COOKIE_SAMESITE || (isProduction ? "none" : "lax")
+    )
+      .trim()
+      .toLowerCase(),
     ADMIN_BOOTSTRAP_NAME:
       process.env.ADMIN_BOOTSTRAP_NAME || "Master Administrator",
     ADMIN_BOOTSTRAP_EMAIL: (

@@ -825,4 +825,110 @@ describe("LS Solutions CMS Backend Integration & Security Suite", () => {
       await new Promise((resolve) => serverlessServer.close(resolve));
     }
   });
+
+  it("13. issues SameSite=None; Secure cookies on cross-site HTTPS Vercel login and authenticates /auth/me -> 200", async () => {
+    const prevSameSite = process.env.COOKIE_SAMESITE;
+    const prevVercel = process.env.VERCEL;
+    const prevVercelEnv = process.env.VERCEL_ENV;
+    process.env.COOKIE_SAMESITE = "lax"; // Simulate misconfigured lax env on Vercel
+    process.env.VERCEL = "1";
+    process.env.VERCEL_ENV = "production";
+
+    const crossSiteOrigin = "https://lssolutions-frontend-3qwg1234.vercel.app";
+    const prodJar = new CookieJar();
+
+    try {
+      const loginRes = await fetch(`${baseUrl}/api/v1/auth/login`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: crossSiteOrigin,
+          "X-Forwarded-Proto": "https",
+          "X-Forwarded-Host": "lssolution-backend.vercel.app",
+        },
+        body: JSON.stringify({
+          email: "admin@lssolution.com",
+          password: "NewPassword123",
+        }),
+      });
+      assert.equal(loginRes.status, 200);
+      const loginJson = await loginRes.json();
+      assert.equal(loginJson.success, true);
+      assert.ok(loginJson.data.csrfToken);
+
+      const setCookies =
+        typeof loginRes.headers.getSetCookie === "function"
+          ? loginRes.headers.getSetCookie()
+          : [];
+      assert.ok(setCookies.length >= 3);
+      for (const sc of setCookies) {
+        assert.match(sc, /SameSite=None/i);
+        assert.match(sc, /Secure/i);
+        assert.doesNotMatch(sc, /Domain=\.?vercel\.app/i);
+      }
+
+      prodJar.capture(loginRes);
+      assert.ok(prodJar.get("ls_admin_session"));
+      assert.ok(prodJar.get("ls_admin_refresh"));
+      assert.ok(prodJar.get("ls_csrf_token"));
+
+      const meRes = await fetch(`${baseUrl}/api/v1/auth/me`, {
+        headers: {
+          Origin: crossSiteOrigin,
+          Cookie: prodJar.header(),
+        },
+      });
+      assert.equal(meRes.status, 200);
+      const meJson = await meRes.json();
+      assert.equal(meJson.data.admin.email, "admin@lssolution.com");
+
+      const refreshRes = await fetch(`${baseUrl}/api/v1/auth/refresh`, {
+        method: "POST",
+        headers: {
+          Origin: crossSiteOrigin,
+          Cookie: prodJar.header(),
+          "X-CSRF-Token": prodJar.get("ls_csrf_token"),
+          "X-Forwarded-Proto": "https",
+          "X-Forwarded-Host": "lssolution-backend.vercel.app",
+        },
+      });
+      assert.equal(refreshRes.status, 200);
+      prodJar.capture(refreshRes);
+
+      const logoutRes = await fetch(`${baseUrl}/api/v1/auth/logout`, {
+        method: "POST",
+        headers: {
+          Origin: crossSiteOrigin,
+          Cookie: prodJar.header(),
+          "X-CSRF-Token": prodJar.get("ls_csrf_token"),
+          "X-Forwarded-Proto": "https",
+          "X-Forwarded-Host": "lssolution-backend.vercel.app",
+        },
+      });
+      assert.equal(logoutRes.status, 200);
+      const clearCookies =
+        typeof logoutRes.headers.getSetCookie === "function"
+          ? logoutRes.headers.getSetCookie()
+          : [];
+      for (const sc of clearCookies) {
+        assert.match(sc, /SameSite=None/i);
+        assert.match(sc, /Secure/i);
+      }
+
+      const afterLogoutMe = await fetch(`${baseUrl}/api/v1/auth/me`, {
+        headers: {
+          Origin: crossSiteOrigin,
+          Cookie: prodJar.header(),
+        },
+      });
+      assert.equal(afterLogoutMe.status, 401);
+    } finally {
+      if (prevSameSite === undefined) delete process.env.COOKIE_SAMESITE;
+      else process.env.COOKIE_SAMESITE = prevSameSite;
+      if (prevVercel === undefined) delete process.env.VERCEL;
+      else process.env.VERCEL = prevVercel;
+      if (prevVercelEnv === undefined) delete process.env.VERCEL_ENV;
+      else process.env.VERCEL_ENV = prevVercelEnv;
+    }
+  });
 });
