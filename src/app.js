@@ -55,7 +55,13 @@ export function createApp() {
       crossOriginResourcePolicy: { policy: "cross-origin" },
     })
   );
-  app.use(createCorsMiddleware());
+  const corsMiddleware = createCorsMiddleware();
+  app.use((_req, res, next) => {
+    res.setHeader("Vary", "Origin");
+    next();
+  });
+  app.use(corsMiddleware);
+  app.options(/.*/, corsMiddleware);
   app.use(cookieParser());
 
   /* Body parsing */
@@ -114,7 +120,7 @@ export function createApp() {
       message: "LS Solutions CMS backend is healthy",
       data: {
         status: "ok",
-        environment: env.NODE_ENV,
+        environment: env.VERCEL_ENV || env.NODE_ENV,
         runtime: env.IS_VERCEL ? "vercel-serverless" : "node",
         storage: env.BLOB_READ_WRITE_TOKEN ? "vercel_blob" : "local",
         realtime: env.IS_VERCEL ? "atlas-version-sync" : "sse+atlas-version-sync",

@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { getEnv } from "../config/env.js";
+import { isOriginAllowed } from "../config/origins.js";
 import { ApiError } from "../utils/ApiError.js";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -29,8 +30,8 @@ export function csrfProtection(req, _res, next) {
     return next();
   }
 
-  const { ALLOWED_ORIGINS, IS_PRODUCTION, COOKIE_NAME, REFRESH_COOKIE_NAME, CSRF_COOKIE_NAME } =
-    getEnv();
+  const env = getEnv();
+  const { COOKIE_NAME, REFRESH_COOKIE_NAME, CSRF_COOKIE_NAME } = env;
 
   // Validate Origin (or Referer fallback) when provided by browser clients
   const originHeader = req.get("origin");
@@ -46,16 +47,8 @@ export function csrfProtection(req, _res, next) {
     }
   }
 
-  if (derivedOrigin) {
-    const normalized = derivedOrigin.replace(/\/+$/, "");
-    const allowed =
-      ALLOWED_ORIGINS.includes(normalized) ||
-      (!IS_PRODUCTION &&
-        /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(normalized));
-
-    if (!allowed) {
-      return next(new ApiError(403, "Invalid request origin"));
-    }
+  if (derivedOrigin && !isOriginAllowed(derivedOrigin, env)) {
+    return next(new ApiError(403, "Invalid request origin"));
   }
 
   // Exempt public endpoints that intentionally create/reset credentials or submit public enquiries

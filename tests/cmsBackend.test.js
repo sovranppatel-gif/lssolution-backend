@@ -773,6 +773,49 @@ describe("LS Solutions CMS Backend Integration & Security Suite", () => {
       const teamRes = await apiRequest(sBase, null, "/api/v1/team?limit=5");
       assert.equal(teamRes.status, 200);
       assert.ok(Array.isArray(teamRes.json.data));
+
+      // Approved Vercel preview origin receives exact CORS headers on OPTIONS preflight and SSE/version
+      const approvedOrigin = "https://lssolutions-frontend-3qwg1234.vercel.app";
+      const preflightApproved = await fetch(`${sBase}/api/v1/events/version`, {
+        method: "OPTIONS",
+        headers: {
+          Origin: approvedOrigin,
+          "Access-Control-Request-Method": "GET",
+        },
+      });
+      assert.equal(preflightApproved.status, 204);
+      assert.equal(
+        preflightApproved.headers.get("access-control-allow-origin"),
+        approvedOrigin
+      );
+      assert.equal(
+        preflightApproved.headers.get("access-control-allow-credentials"),
+        "true"
+      );
+
+      const sseApproved = await fetch(`${sBase}/api/v1/events/content`, {
+        headers: { Origin: approvedOrigin },
+      });
+      assert.equal(sseApproved.status, 200);
+      assert.equal(
+        sseApproved.headers.get("access-control-allow-origin"),
+        approvedOrigin
+      );
+
+      // Arbitrary unapproved *.vercel.app subdomain MUST be rejected
+      const unapprovedOrigin = "https://evil-arbitrary-app.vercel.app";
+      const preflightBlocked = await fetch(`${sBase}/api/v1/events/version`, {
+        method: "OPTIONS",
+        headers: {
+          Origin: unapprovedOrigin,
+          "Access-Control-Request-Method": "GET",
+        },
+      });
+      assert.equal(preflightBlocked.status, 403);
+      assert.equal(
+        preflightBlocked.headers.get("access-control-allow-origin"),
+        null
+      );
     } finally {
       if (prevVercel === undefined) {
         delete process.env.VERCEL;
