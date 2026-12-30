@@ -20,6 +20,7 @@ const resourceVersions = {
   navigation: 0,
   team: 0,
   services: 0,
+  clinicPackages: 0,
   expertise: 0,
   portfolio: 0,
   clients: 0,

@@ -14,6 +14,7 @@ const contentSyncStateSchema = new mongoose.Schema(
       navigation: { type: Number, default: 0 },
       team: { type: Number, default: 0 },
       services: { type: Number, default: 0 },
+      clinicPackages: { type: Number, default: 0 },
       expertise: { type: Number, default: 0 },
       portfolio: { type: Number, default: 0 },
       clients: { type: Number, default: 0 },

@@ -31,6 +31,7 @@ import enquiryRoutes from "./routes/enquiry.routes.js";
 import navigationRoutes from "./routes/navigation.routes.js";
 import seoRoutes from "./routes/seo.routes.js";
 import eventsRoutes from "./routes/events.routes.js";
+import clinicPackagesRoutes from "./routes/clinicPackages.routes.js";
 
 export function createApp() {
   const app = express();
@@ -165,6 +166,7 @@ export function createApp() {
   app.use("/api/v1/company", createCompanyRouter());
   app.use("/api/v1/homepage", homepageRoutes);
   app.use("/api/v1/services", servicesRoutes);
+  app.use("/api/v1/clinic-packages", clinicPackagesRoutes);
   app.use("/api/v1/expertise", expertiseRoutes);
   app.use("/api/v1/portfolio", portfolioRoutes);
   app.use("/api/v1/team", teamRoutes);

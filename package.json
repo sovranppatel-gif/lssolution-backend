@@ -12,6 +12,7 @@
     "start": "node src/server.js",
     "seed:admin": "node src/seed/seedAdmin.js",
     "seed:website": "node src/seed/seedWebsite.js",
+    "seed:clinic-packages": "node src/seed/seedClinicPackages.js",
     "seed": "node src/seed/seedAll.js",
     "db:check": "node scripts/checkDatabase.js",
     "admin:create": "node scripts/createAdmin.js",

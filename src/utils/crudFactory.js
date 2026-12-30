@@ -37,6 +37,7 @@ function isPubliclyVisibleDoc(doc) {
 }
 
 const REVALIDATE_PATHS_BY_PREFIX = {
+  clinicPackages: ["/clinic-packages"],
   homepage: ["/"],
   services: ["/", "/services", "/about", "/contact"],
   expertise: ["/", "/about", "/services"],
@@ -51,10 +52,10 @@ const REVALIDATE_PATHS_BY_PREFIX = {
   seo: ["/", "/about", "/services", "/portfolio", "/clients", "/contact", "/clinic-packages"],
 };
 
-function assertPublisherIfNeeded(req, targetStatus) {
+function assertPublisherIfNeeded(req, targetStatus, roles = ROLE_GROUPS.PUBLISHERS) {
   if (
     (targetStatus === "published" || targetStatus === "archived") &&
-    !ROLE_GROUPS.PUBLISHERS.includes(req.admin?.role)
+    !roles.includes(req.admin?.role)
   ) {
     throw new ApiError(
       403,
@@ -75,6 +76,7 @@ export function createCrudController({
   defaultSortOrder = "asc",
   publicFilter = {},
   extraFilterFields = [],
+  publishRoles = ROLE_GROUPS.PUBLISHERS,
 }) {
   const listPublic = asyncHandler(async (req, res) => {
     const query = req.validated?.query || req.query;
@@ -276,7 +278,7 @@ export function createCrudController({
     const changeNote = body.changeNote || "Initial creation";
     delete body.changeNote;
 
-    assertPublisherIfNeeded(req, body.status);
+    assertPublisherIfNeeded(req, body.status, publishRoles);
 
     if (hasSlug) {
       if (body.slug) {
@@ -344,7 +346,7 @@ export function createCrudController({
     delete body.changeNote;
 
     if (body.status) {
-      assertPublisherIfNeeded(req, body.status);
+      assertPublisherIfNeeded(req, body.status, publishRoles);
     }
 
     const existing = await Model.findById(id);
@@ -420,7 +422,7 @@ export function createCrudController({
     const id = req.validated?.params?.id || req.params.id;
     const { status, changeNote } = req.validated?.body || req.body;
 
-    assertPublisherIfNeeded(req, status);
+    assertPublisherIfNeeded(req, status, publishRoles);
 
     const doc = await Model.findById(id);
     if (!doc) {
